@@ -1,0 +1,10 @@
+.env
+.env.*
+__pycache__/
+episodes/*/frames/
+episodes/*/stills/
+episodes/*/work/
+episodes/*/audio/
+episodes/*/*.mp4
+episodes/_test/
+delivery/

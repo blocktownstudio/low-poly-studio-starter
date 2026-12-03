@@ -1,0 +1,146 @@
+"""Low Poly Studio: shots.json -> rendered frames.
+  blender -b --python kit/build.py -- episodes/<name> [--only 3,4] [--still]
+Reads episodes/<name>/shots.json (+ timing.json from voice.py, which sets each shot's length from its spoken line),
+builds each shot (set, cast, motion, props, camera), renders 360x640 PNGs to episodes/<name>/frames/sNN/0001.png ...
+--still renders the middle frame of each shot only (fast look-dev). See course/SHOTS.md for the format.
+"""
+import sys, os, json, math, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy
+from mathutils import Vector as V
+import lp, sets, motions
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+EP = os.path.abspath(argv[0]); ONLY = None; STILL = "--still" in argv
+if "--only" in argv: ONLY = {int(x) for x in argv[argv.index("--only") + 1].split(",")}
+spec = json.load(open(os.path.join(EP, "shots.json"), encoding="utf-8"))
+FPS = spec.get("fps", 30); W, H = spec.get("render", [360, 640])
+timing = json.load(open(os.path.join(EP, "timing.json"))) if os.path.exists(os.path.join(EP, "timing.json")) else None
+
+# camera presets: target joint, distance (m), height offset from target (m), vertical FOV (deg), for a 1.8 m person;
+# distance and height scale with the person's size, so a kid in a close-up fills the frame like an adult does
+SHOTS = {
+    "extreme": ("head", 0.42, 0.0, 80), "close": ("head", 0.62, 0.02, 78), "medium": ("neck", 0.95, 0.04, 72),
+    "full": ("hips", 1.55, 0.3, 76), "wide": ("hips", 2.6, 0.8, 84), "low": ("head", 1.3, -1.25, 82),
+    "high": ("hips", 1.6, 2.6, 78), "top": ("hips", 0.4, 4.2, 74), "ots": ("head", 0.9, 0.15, 74),
+}
+MOVES = ("static", "push", "pull", "orbit", "rise", "follow", "shake", "drift")
+
+
+def spot(info, at):
+    if isinstance(at, (list, tuple)): return tuple(at[:2])
+    return info["spots"].get(at or "center", (0, 0))
+
+
+def joint_world(J, name):
+    return J[name].matrix_world.translation.copy()
+
+
+def add_prop(p):
+    kind = p.get("kind", "box"); mat = lp.tex_mat(p["tex"], tuple(p.get("uv", (1, 1))), p.get("emit", 0.0)) if "tex" in p else lp.col_mat(p.get("color", "#cccccc"), emit=p.get("emit", 0.0))
+    at = tuple(p.get("at", (0, 0, 0))) + (0,) * (3 - len(p.get("at", (0, 0, 0)))); rot = tuple(math.radians(a) for a in p.get("rot", (0, 0, 0)))
+    if kind == "box": ob = lp.box(p.get("name", "prop"), tuple(p.get("size", (1, 1, 1))), mat, at, rot)
+    elif kind == "cyl": ob = lp.cyl(p.get("name", "prop"), p.get("r", 0.3), p.get("h", 1.0), mat, p.get("seg", 8), at, rot, p.get("r2"))
+    elif kind == "ball": ob = lp.ico(p.get("name", "prop"), p.get("r", 0.3), mat, p.get("sub", 1), at, tuple(p.get("scale", (1, 1, 1))))
+    elif kind == "card": ob = lp.plane(p.get("name", "prop"), p.get("w", 1), p.get("h", 1), mat, at, rot)
+    else: raise ValueError("prop kind " + kind)
+    if "spin" in p: ob.rotation_mode = "XYZ"; ob["spin"] = p["spin"]          # deg/s around Z, keyed below
+    if "move" in p: ob["move"] = p["move"]                                      # [dx, dy, dz] over the shot
+    return ob
+
+
+def key_props(n):
+    for ob in bpy.data.objects:
+        if "spin" not in ob and "move" not in ob: continue
+        l0 = ob.location.copy(); r0 = ob.rotation_euler.z
+        for f in (1, n):
+            u = (f - 1) / max(1, n - 1)
+            if "spin" in ob: ob.rotation_euler.z = r0 + math.radians(ob["spin"]) * (f - 1) / FPS; ob.keyframe_insert("rotation_euler", frame=f)
+            if "move" in ob: ob.location = l0 + V(ob["move"]) * u; ob.keyframe_insert("location", frame=f)
+        if ob.animation_data and ob.animation_data.action:
+            for fc in motions._fcurves(ob.animation_data.action):
+                for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+
+
+def shoot(cam_spec, actors, n):
+    """keys the camera for frames 1..n from a preset relative to the actor's facing at frame 1"""
+    s = bpy.context.scene; c = cam_spec; move = c.get("move", "drift"); shot = c.get("shot", "medium")
+    cam = lp.camera((0, -3, 1.6), (0, 0, 1.4), c.get("fov", 70)); rnd = __import__("random").Random(c.get("seed", 1))
+    if shot == "env" or not actors:
+        p0 = V(c.get("at", (0, -3, 1.6))); look = V(c.get("look", (0, 0, 1.4)))
+        for f in range(1, n + 1):
+            u = (f - 1) / max(1, n - 1); d = (look - p0).normalized(); p = p0.copy()
+            if move == "push": p = p0 + d * c.get("amount", 1.2) * u
+            elif move == "pull": p = p0 - d * c.get("amount", 1.2) * u
+            elif move == "rise": p = p0 + V((0, 0, c.get("amount", 0.8) * u))
+            elif move in ("drift", "static"): p = p0 + d.cross(V((0, 0, 1))) * 0.25 * u * (move == "drift")
+            elif move == "orbit":
+                a = math.radians(c.get("amount", 25) * (u - 0.5)); r = p0 - look; p = look + V((r.x * math.cos(a) - r.y * math.sin(a), r.x * math.sin(a) + r.y * math.cos(a), r.z))
+            cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 84))
+            cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
+        return cam
+    J = actors[c.get("on", 0)]; tj, dist, dh, fov = SHOTS[shot]; fov = c.get("fov", fov); kk = J["_k"]; dist *= kk; dh *= kk
+    s.frame_set(1); yaw = J["root"].rotation_euler.z + math.radians(c.get("side", 0))
+    fwd = V((math.sin(yaw), -math.cos(yaw), 0))                          # the actor's facing (toward the camera at side 0)
+    base_t = joint_world(J, tj)
+    if c.get("group") and len(actors) > 1:                               # frame everyone: aim at the middle, back off until all fit
+        pts = [joint_world(A, tj) for A in actors]; base_t = sum(pts, V((0, 0, 0))) / len(pts)
+        side = V((-fwd.y, fwd.x, 0)); spread = max(p.dot(side) for p in pts) - min(p.dot(side) for p in pts)
+        dist = max(dist, (spread + 1.3) / (2 * math.tan(math.radians(fov) / 2) * 9 / 16))
+    for f in range(1, n + 1):
+        u = (f - 1) / max(1, n - 1); s.frame_set(f)
+        t = joint_world(J, tj) if move == "follow" else base_t.copy()
+        if move == "follow": t.z = base_t.z                              # follow sideways/forward, not every bob
+        k = {"push": 1.0 - 0.24 * u, "pull": 0.76 + 0.24 * u, "drift": 1.0 - 0.05 * u}.get(move, 1.0) * c.get("dist_mul", 1.0)
+        a = math.radians(c.get("amount", 30) * (u - 0.5)) if move == "orbit" else 0.0
+        dirv = V((fwd.x * math.cos(a) - fwd.y * math.sin(a), fwd.x * math.sin(a) + fwd.y * math.cos(a), 0))
+        if shot == "ots": dirv = -dirv; t = t + dirv * 0.0
+        p = t + dirv * dist * k + V((0, 0, dh + (0.35 * u if move == "rise" else 0)))
+        if shot == "ots": p += V((-dirv.y, dirv.x, 0)) * 0.28
+        look = t.copy()
+        if shot == "ots" and len(actors) > 1: look = joint_world(actors[c.get("look_at", 1)], "head")
+        if shot == "top": p = t + V((0.001, -0.25, dh * k))                 # push/pull move the overhead camera down/up
+        if move == "shake": p += V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
+        cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(fov)
+        cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
+    return cam
+
+
+def build_shot(i, sh, n):
+    lp.reset(); s = bpy.context.scene; s.render.fps = FPS; s.frame_start, s.frame_end = 1, n
+    info = sets.get(sh.get("set", "room"))(**sh.get("set_opts", {}))
+    actors = []
+    for j, a in enumerate(sh.get("cast", [])):
+        x, y = spot(info, a.get("at")); z = a.get("z", 0.0)
+        J = lp.person(f"p{j}", a.get("who", "hero"), (x, y, z), a.get("yaw", 0), a.get("expr", "neutral"), a.get("outfit"))
+        motions.animate(J, a.get("do", "idle"), n, FPS, **a.get("opt", {})); actors.append(J)
+    for p in sh.get("props", []): add_prop(p)
+    key_props(n); shoot(sh.get("cam", {}), actors, n); lp.setup_render(W, H, spec.get("samples", 8))
+    return actors
+
+
+def main():
+    shots = spec["shots"]; out = os.path.join(EP, "frames"); t0 = time.time(); total = 0
+    if os.path.isdir(os.path.join(EP, "faces")): lp.FACE_DIRS.insert(0, os.path.join(EP, "faces"))   # this episode's own faces win
+    pj = os.path.join(EP, "people.json")                                 # this episode's own people (faces: python kit/faces.py --episode)
+    if os.path.exists(pj):
+        for n, p in json.load(open(pj, encoding="utf-8")).items():
+            lp.CAST[n] = dict(face=n, outfit=p.get("outfit", "casual"), hair=p.get("hair"), height=p.get("height", 1.75), head=p.get("head", 0.155), long=p.get("long", False))
+    ext = os.path.join(EP, "ext.py")                                     # this episode's own sets / people (see course/06)
+    if os.path.exists(ext): exec(compile(open(ext, encoding="utf-8").read(), ext, "exec"), dict(lp=lp, sets=sets, motions=motions, __file__=ext))
+    for i, sh in enumerate(shots):
+        if ONLY and i not in ONLY: continue
+        dur = timing["shots"][i]["dur"] if timing else max(1.6, len(sh.get("line", "").split()) / 3.5 + 0.2)
+        n = max(2, round(dur * FPS)); build_shot(i, sh, n)
+        folder = os.path.join(out, f"s{i:02d}")
+        if STILL:
+            bpy.context.scene.frame_set(n // 2); lp.render_still(os.path.join(EP, "stills", f"s{i:02d}.png"))
+        else:
+            os.makedirs(folder, exist_ok=True)
+            for old in os.listdir(folder): os.remove(os.path.join(folder, old))
+            lp.render_frames(1, n, folder); total += n
+        print(f"[build] shot {i:02d} {sh.get('set')} {n} frames  t={time.time() - t0:.0f}s", flush=True)
+    print(f"[build] done: {'stills' if STILL else str(total) + ' frames'} in {time.time() - t0:.0f}s", flush=True)
+
+
+main()
