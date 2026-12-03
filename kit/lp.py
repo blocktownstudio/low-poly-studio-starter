@@ -83,8 +83,12 @@ def face_file(cast, expr):
     have = sorted(f[:-4] for d in FACE_DIRS + [FACES] if os.path.isdir(os.path.join(d, cast))
                   for f in os.listdir(os.path.join(d, cast)) if f.endswith(".png"))
     if not have:
-        raise SystemExit(f"'{cast}' has no faces in this kit. People here: {', '.join(people())}")
-    raise SystemExit(f"'{cast}' has no '{expr}' face in this kit. Faces here: {', '.join(have)}")
+        raise SystemExit(f"'{cast}' has no faces in this kit. People here: {', '.join(people())}" + _FULL_NOTE("10 people and a face maker"))
+    raise SystemExit(f"'{cast}' has no '{expr}' face in this kit. Faces here: {', '.join(have)}" + _FULL_NOTE("10 faces each"))
+
+
+def _FULL_NOTE(what):
+    return "" if os.path.exists(os.path.join(ROOT, "kit", "faces.py")) else f". The full Low Poly Studio kit has {what}."
 
 
 def people():
