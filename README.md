@@ -13,6 +13,14 @@ shots.json ──► voice ──► build (Blender) ──► finish (ffmpeg) �
  your lines     timing     360×640 frames      1080×1920 MP4      style targets
 ```
 
+## Get it
+
+```
+git clone https://github.com/blocktownstudio/low-poly-studio-starter.git
+```
+
+Or use **Code → Download ZIP** at the top of this page.
+
 ## What's in the starter
 
 | | starter | [full kit](#the-full-kit) |
@@ -45,7 +53,7 @@ On a Mac, `blender` is `/Applications/Blender.app/Contents/MacOS/Blender`.
 A 30-second Short renders in about two minutes on a laptop RTX 4060 with nothing else using it.
 Another render or game on the same GPU can make it 5 to 8 times slower.
 
-Then copy `episodes/example` to `episodes/my_first`, change the lines in `shots.json`, and run the same five commands.
+Run these from inside the `low-poly-studio-starter` folder. Then copy `episodes/example` to `episodes/my_first`, change the lines in `shots.json`, and run the same five commands.
 `course/SHOTS.md` lists every option.
 
 ## Honest limits
