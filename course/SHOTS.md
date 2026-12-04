@@ -82,7 +82,8 @@ Skies: `sky`, `skydusk`, `space`, `trippy`. Any texture name in `assets/tex/` wo
 - `opt`: `speed_mul` (walk speed), `travel` (false = walk on the spot), `turn` (degrees over the shot)
 - `yaw`: degrees; 0 faces the default camera, 90 faces right
 - `z`: height off the floor (e.g. 0.5 to lie on a bed)
-- `outfit`: `hero`, `suit`, `labcoat`, `casual`, `dress`, `scrubs`, `hazmat`
+- `outfit`: `hero`, `suit`, `labcoat`, `casual`, `dress`, `scrubs`, `hazmat`. `youngman` and `hero` both wear red tops by
+  default: give one a different outfit when they share a Short
 
 ### Camera (`cam`)
 
@@ -104,6 +105,7 @@ otherwise only `on` is framed and the others can fall outside the picture.
 | `env` | no person: you give `"at": [x,y,z]` (camera) and `"look": [x,y,z]` |
 
 `move`: `static`, `push` (slow push in, the default energy), `pull`, `orbit` (`amount` degrees), `rise`, `follow`, `shake`, `drift`.
+On an `env` camera, `follow` works like `drift` (there's nobody to follow).
 Also: `side` (degrees around the person), `dist_mul` (further/closer), `fov`, `roll`, `amount`.
 Every shot should move. A frozen frame for more than half a second reads as dead air, and check.py measures this.
 
@@ -117,6 +119,9 @@ Every shot should move. A frozen frame for more than half a second reads as dead
 ```
 
 `kind`: box, cyl (`r`, `h`, `r2` for a cone, `seg`), ball (`r`, `scale`), card (a flat picture, `w`, `h`).
+The camera frames people, not props: keep a prop within about half a metre of the person in close and medium shots, or
+frame it yourself with an `env` camera. There are no liquids, animals or vehicles beyond the street's cars: build a stand-in
+from props, or tell that beat with a reaction (a face in shock, a `low` shot, a coloured backdrop) instead.
 Look: `color` (hex) or `tex` (any name in `assets/tex/`, `uv` to repeat it), `emit` for a glow.
 Motion: `spin` (degrees per second around Z), `move` ([dx, dy, dz] over the shot). `rot` is in degrees.
 

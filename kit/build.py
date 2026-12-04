@@ -74,14 +74,16 @@ def shoot(cam_spec, actors, n):
             if move == "push": p = p0 + d * c.get("amount", 1.2) * u
             elif move == "pull": p = p0 - d * c.get("amount", 1.2) * u
             elif move == "rise": p = p0 + V((0, 0, c.get("amount", 0.8) * u))
-            elif move in ("drift", "static"): p = p0 + d.cross(V((0, 0, 1))) * 0.25 * u * (move == "drift")
+            elif move in ("drift", "static", "follow", "shake"): p = p0 + d.cross(V((0, 0, 1))) * 0.25 * u * (move in ("drift", "follow"))
             elif move == "orbit":
                 a = math.radians(c.get("amount", 25) * (u - 0.5)); r = p0 - look; p = look + V((r.x * math.cos(a) - r.y * math.sin(a), r.x * math.sin(a) + r.y * math.cos(a), r.z))
+            if move == "shake": p = p + V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
             cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 84))
             cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
         return cam
     J = actors[c.get("on", 0)]; tj, dist, dh, fov = SHOTS[shot]; fov = c.get("fov", fov); kk = J["_k"]; dist *= kk; dh *= kk
     s.frame_set(1); yaw = J["root"].rotation_euler.z + math.radians(c.get("side", 0))
+    s.frame_set(min(n, 1 + round(0.5 * FPS)))                            # aim at the settled pose (cower, scared, sit lean in during the first 0.3-0.4 s)
     fwd = V((math.sin(yaw), -math.cos(yaw), 0))                          # the actor's facing (toward the camera at side 0)
     base_t = joint_world(J, tj)
     if c.get("group") and len(actors) > 1:                               # frame everyone: aim at the middle, back off until all fit
