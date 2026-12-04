@@ -6,6 +6,8 @@ You write the lines, pick a set, a person, a face and a camera per line; the kit
 Everything in the box is made in code: the people, their faces, every texture, every sound effect.
 No AI image generation, no stock photos, no downloaded models.
 
+<p align="center"><img src="docs/preview.gif" width="270" alt="the first 9 seconds of the example Short, made with only the free starter"></p>
+
 ```
 shots.json ──► voice ──► build (Blender) ──► finish (ffmpeg) ──► check
  your lines     timing     360×640 frames      1080×1920 MP4      style targets
