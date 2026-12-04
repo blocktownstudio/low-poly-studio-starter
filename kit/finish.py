@@ -46,7 +46,8 @@ def captions():
     if cur: chunks.append(cur)
     y = round(OUTH * CAP["y"]); ev = []
     for k, ch in enumerate(chunks):
-        a = ch[0]["start"]; b = chunks[k + 1][0]["start"] if k + 1 < len(chunks) and chunks[k + 1][0]["shot"] == ch[0]["shot"] else ch[-1]["end"] + 0.25
+        nxt = chunks[k + 1][0]["start"] if k + 1 < len(chunks) else float("inf")      # never overlap the next caption
+        a = ch[0]["start"]; b = nxt if nxt < float("inf") and chunks[k + 1][0]["shot"] == ch[0]["shot"] else min(ch[-1]["end"] + 0.25, nxt)
         txt = " ".join(w["word"] for w in ch); txt = re.sub(r"[\"“”]", "", txt.lower() if CAP["lower"] else txt).strip(",;:.")
         ev.append(f"Dialogue: 0,{ts(a)},{ts(b)},Cap,,0,0,0,,{{\\an5\\pos({OUTW // 2},{y})}}{txt}")
     wm = spec.get("watermark")

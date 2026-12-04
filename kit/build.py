@@ -1,8 +1,9 @@
 """Low Poly Studio: shots.json -> rendered frames.
-  blender -b --python kit/build.py -- episodes/<name> [--only 3,4] [--still]
+  blender -b --python kit/build.py -- episodes/<name> [--only 3,4] [--still] [--blend]
 Reads episodes/<name>/shots.json (+ timing.json from voice.py, which sets each shot's length from its spoken line),
 builds each shot (set, cast, motion, props, camera), renders 360x640 PNGs to episodes/<name>/frames/sNN/0001.png ...
---still renders the middle frame of each shot only (fast look-dev). See course/SHOTS.md for the format.
+--still renders the middle frame of each shot only (fast look-dev). --blend also saves each shot's scene as
+episodes/<name>/blend/sNN.blend, to open in Blender and look around. See course/SHOTS.md for the format.
 """
 import sys, os, json, math, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +12,7 @@ from mathutils import Vector as V
 import lp, sets, motions
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-EP = os.path.abspath(argv[0]); ONLY = None; STILL = "--still" in argv
+EP = os.path.abspath(argv[0]); ONLY = None; STILL = "--still" in argv; BLEND = "--blend" in argv
 if "--only" in argv: ONLY = {int(x) for x in argv[argv.index("--only") + 1].split(",")}
 spec = json.load(open(os.path.join(EP, "shots.json"), encoding="utf-8"))
 FPS = spec.get("fps", 30); W, H = spec.get("render", [360, 640])
@@ -133,6 +134,9 @@ def main():
         dur = timing["shots"][i]["dur"] if timing else max(1.6, len(sh.get("line", "").split()) / 3.5 + 0.2)
         n = max(2, round(dur * FPS)); build_shot(i, sh, n)
         folder = os.path.join(out, f"s{i:02d}")
+        if BLEND:                                                        # keep the scene to open in Blender (to look at or show)
+            os.makedirs(os.path.join(EP, "blend"), exist_ok=True)
+            bpy.ops.wm.save_as_mainfile(filepath=os.path.join(EP, "blend", f"s{i:02d}.blend"), copy=True, compress=True)
         if STILL:
             bpy.context.scene.frame_set(n // 2); lp.render_still(os.path.join(EP, "stills", f"s{i:02d}.png"))
         else:

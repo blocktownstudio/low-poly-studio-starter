@@ -28,7 +28,10 @@ def frozen_share():
 
 def main():
     dur, size = probe(); durs = [s["dur"] for s in T["shots"]]; words = len(T["words"]); speech = sum(s["speech"] for s in T["shots"])
-    caps = open(os.path.join(EP, "work", "captions.ass"), encoding="utf-8").read().count("Dialogue: 0,")
+    ass = open(os.path.join(EP, "work", "captions.ass"), encoding="utf-8").read(); caps = ass.count("Dialogue: 0,")
+    sec = lambda t: (lambda h, mm, x: int(h) * 3600 + int(mm) * 60 + float(x))(*t.split(":"))
+    iv = [(sec(l.split(",")[1]), sec(l.split(",")[2])) for l in ass.splitlines() if l.startswith("Dialogue: 0,")]
+    overlaps = sum(1 for (a, b), (c, d) in zip(iv, iv[1:]) if b > c + 0.001)
     m = dict(length=dur, shot_median=statistics.median(durs), cuts_per_10s=(len(durs) - 1) / dur * 10, wps=words / dur, lufs=lufs(),
              max_shot=max(durs), size=size, frozen_s=frozen_share(), captions=caps, words=words)
     res = []
@@ -41,7 +44,7 @@ def main():
     lo, hi = TARGET["lufs"]; chk("loudness", lo <= m["lufs"] <= hi, False, f"{m['lufs']:.1f} LUFS (reference -15 to -18)")
     chk("size", tuple(size) == TARGET["size"], False, f"{size[0]}x{size[1]}")
     chk("always moving", m["frozen_s"] <= TARGET["still_frac_max"] * dur, True, f"{m['frozen_s']:.1f}s frozen")
-    chk("captions", caps >= words / 3 - 1, False, f"{caps} captions for {words} words")
+    chk("captions", caps >= words / 3 - 1 and not overlaps, False, f"{caps} captions for {words} words" + (f", {overlaps} OVERLAP" if overlaps else ""))
     for n, s, note in res: print(f"  {s:4}  {n:14} {note}")
     json.dump(dict(measured=m, results=res), open(os.path.join(EP, "check.json"), "w"), indent=1, default=str)
     bad = [r for r in res if r[1] == "FAIL"]; print(f"[check] {len(res) - len(bad)}/{len(res)} passed or warned, {len(bad)} failed"); sys.exit(1 if bad else 0)

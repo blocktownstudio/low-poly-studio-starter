@@ -8,3 +8,4 @@ episodes/*/audio/
 episodes/*/*.mp4
 episodes/_test/
 delivery/
+episodes/*/blend/
