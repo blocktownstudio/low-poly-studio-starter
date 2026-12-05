@@ -37,7 +37,8 @@ That's enough to make a real Short: `episodes/example` is one, made with only wh
 
 - **Blender** (free, blender.org). Made and tested on 5.3; 4.2 or newer should work but hasn't been tested.
 - **Python 3.10+**. The starter needs no extra packages.
-- **ffmpeg** on your PATH (`brew install ffmpeg` on a Mac, `winget install ffmpeg` on Windows)
+- **ffmpeg** on your PATH (`winget install ffmpeg` on Windows). On a Mac: `brew install ffmpeg ffmpeg-full`. Homebrew's plain
+  ffmpeg can't draw captions; `finish.py` finds `ffmpeg-full` by itself (or set `LPS_FFMPEG` to any ffmpeg with libass)
 
 ## Make your first Short
 
@@ -50,7 +51,8 @@ python kit/check.py episodes/example                                    # length
 ```
 
 On a Mac, `blender` is `/Applications/Blender.app/Contents/MacOS/Blender`.
-A 30-second Short renders in about two minutes on a laptop RTX 4060 with nothing else using it.
+A 30-second Short renders in about two minutes on a laptop RTX 4060 with nothing else using it,
+and in about three and a half minutes on an Apple Silicon Mac.
 Another render or game on the same GPU can make it 5 to 8 times slower.
 
 Run these from inside the `low-poly-studio-starter` folder. Then copy `episodes/example` to `episodes/my_first`, change the lines in `shots.json`, and run the same five commands.

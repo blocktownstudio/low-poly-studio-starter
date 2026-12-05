@@ -107,6 +107,8 @@ otherwise only `on` is framed and the others can fall outside the picture.
 `move`: `static`, `push` (slow push in, the default energy), `pull`, `orbit` (`amount` degrees), `rise`, `follow`, `shake`, `drift`.
 On an `env` camera, `follow` works like `drift` (there's nobody to follow).
 Also: `side` (degrees around the person), `dist_mul` (further/closer), `fov`, `roll`, `amount`.
+Medium, full, wide and high shots back off by themselves until the top of the head (and, wider than medium, raised
+hands) stays in frame for the whole shot, push included. Setting `dist_mul` turns that off: you chose the distance.
 Every shot should move. A frozen frame for more than half a second reads as dead air, and check.py measures this.
 
 ### Props
@@ -119,6 +121,7 @@ Every shot should move. A frozen frame for more than half a second reads as dead
 ```
 
 `kind`: box, cyl (`r`, `h`, `r2` for a cone, `seg`), ball (`r`, `scale`), card (a flat picture, `w`, `h`).
+`at` is where a box or cyl **stands** (its bottom), but the **centre** of a ball. A bolt 3 m tall from z 2 is `"at": [x, y, 2]`, `"h": 3`.
 The camera frames people, not props: keep a prop within about half a metre of the person in close and medium shots, or
 frame it yourself with an `env` camera. There are no liquids, animals or vehicles beyond the street's cars: build a stand-in
 from props, or tell that beat with a reaction (a face in shock, a `low` shot, a coloured backdrop) instead.

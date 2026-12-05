@@ -139,10 +139,21 @@ def font_dir():
     print("[finish] no Verdana Bold found; libass will pick a fallback font"); return "work/fonts"
 
 
+def caption_ffmpeg():
+    """The captions need ffmpeg's `ass` filter (libass). Homebrew's plain `ffmpeg` (2025+) is built without it; its
+    keg-only `ffmpeg-full` has it. Order: $LPS_FFMPEG, ffmpeg on PATH, Homebrew ffmpeg-full (Apple Silicon, Intel)."""
+    for exe in [os.environ.get("LPS_FFMPEG"), "ffmpeg", "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg", "/usr/local/opt/ffmpeg-full/bin/ffmpeg"]:
+        if not exe: continue
+        try: f = subprocess.run([exe, "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+        except OSError: continue
+        if re.search(r"^\s*\S+\s+ass\s", f, re.M): return exe
+    raise SystemExit("[finish] no ffmpeg with the `ass` filter (libass) for captions. On a Mac: brew install ffmpeg-full")
+
+
 def main():
     picture(); n = captions(); sound(); out = os.path.join(EP, spec.get("out", "short.mp4"))
     fontsdir = font_dir()
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", os.path.join(WORK, "picture.mp4"), "-i", os.path.join(WORK, "mix.wav"),
+    run([caption_ffmpeg(), "-y", "-loglevel", "error", "-i", os.path.join(WORK, "picture.mp4"), "-i", os.path.join(WORK, "mix.wav"),
          "-vf", f"ass=work/captions.ass:fontsdir={fontsdir}", "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out])
     print(f"[finish] {out}  {T['total']:.1f}s  {len(T['shots'])} shots  {n} captions")

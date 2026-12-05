@@ -9,6 +9,7 @@ import sys, os, json, math, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Vector as V
+from bpy_extras.object_utils import world_to_camera_view
 import lp, sets, motions
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -90,6 +91,22 @@ def shoot(cam_spec, actors, n):
         pts = [joint_world(A, tj) for A in actors]; base_t = sum(pts, V((0, 0, 0))) / len(pts)
         side = V((-fwd.y, fwd.x, 0)); spread = max(p.dot(side) for p in pts) - min(p.dot(side) for p in pts)
         dist = max(dist, (spread + 1.3) / (2 * math.tan(math.radians(fov) / 2) * 9 / 16))
+    fit = shot in ("medium", "full", "wide", "high") and not c.get("dist_mul")   # these shots keep the top of the head
+    for _try in range(6):                                                # (and, wider than medium, raised hands) in frame
+        key_cam(cam, c, actors, J, shot, move, fov, tj, dist, dh, base_t, fwd, rnd, n)
+        if not fit: break
+        top = 0.0
+        for f in range(1, n + 1, 3):
+            s.frame_set(f); pts = [J["head"].matrix_world @ V((0, 0, 0.34 * kk))]
+            if shot != "medium": pts += [J["hand_L"].matrix_world @ V((0, 0, -0.1 * kk)), J["hand_R"].matrix_world @ V((0, 0, -0.1 * kk))]
+            top = max(top, max(world_to_camera_view(s, cam, p).y for p in pts))
+        if top <= 0.95: break
+        dist *= 1.1
+    return cam
+
+
+def key_cam(cam, c, actors, J, shot, move, fov, tj, dist, dh, base_t, fwd, rnd, n):
+    s = bpy.context.scene; rnd.seed(c.get("seed", 1))
     for f in range(1, n + 1):
         u = (f - 1) / max(1, n - 1); s.frame_set(f)
         t = joint_world(J, tj) if move == "follow" else base_t.copy()
@@ -106,7 +123,6 @@ def shoot(cam_spec, actors, n):
         if move == "shake": p += V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
         cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(fov)
         cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
-    return cam
 
 
 def build_shot(i, sh, n):
@@ -138,6 +154,18 @@ def main():
         folder = os.path.join(out, f"s{i:02d}")
         if BLEND:                                                        # keep the scene to open in Blender (to look at or show)
             os.makedirs(os.path.join(EP, "blend"), exist_ok=True)
+            sc = bpy.context.scene; sc.frame_set(1)                      # open at the shot's first frame, looking through its camera, in colour
+            cm = sc.camera.matrix_world; fwd = cm.to_quaternion() @ V((0, 0, -1)); d = 5.0
+            hit = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), cm.translation, fwd)   # orbit pivot: what's in the middle of the shot
+            if hit[0]: d = max(1.5, min(15.0, (hit[1] - cm.translation).length))
+            for scr in bpy.data.screens:
+                for area in scr.areas:
+                    if area.type != "VIEW_3D": continue
+                    for sp in area.spaces:
+                        if sp.type != "VIEW_3D": continue
+                        sp.shading.type = "MATERIAL"; sp.overlay.show_overlays = False; r3 = sp.region_3d
+                        r3.view_rotation = cm.to_quaternion(); r3.view_distance = d; r3.view_location = cm.translation + fwd * d
+                        r3.view_perspective = "CAMERA"; sp.lens = sc.camera.data.lens
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(EP, "blend", f"s{i:02d}.blend"), copy=True, compress=True)
         if STILL:
             bpy.context.scene.frame_set(n // 2); lp.render_still(os.path.join(EP, "stills", f"s{i:02d}.png"))

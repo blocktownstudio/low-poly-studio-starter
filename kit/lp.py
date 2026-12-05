@@ -216,13 +216,19 @@ def person(name, who="hero", loc=(0, 0, 0), yaw=0.0, expr="neutral", outfit=None
     if who not in CAST: raise SystemExit(f"no person called '{who}'. People here: {', '.join(people())}")
     C = CAST[who]; O = OUTFITS[outfit or C["outfit"]]; k = C["height"] / 1.8
     skin = col_mat(_skin_from_face(C["face"]), 0.8, emit=FACE_EMIT, diffuse=FACE_DIFFUSE)
-    M = {n: (skin if O[n] == "SKIN" else tex_mat(O[n], (CLOTH_UV, CLOTH_UV))) for n in ("top", "shirt", "pants", "shoes")}; hair = col_mat(C["hair"], 0.9) if C["hair"] else skin
+    def cloth(v):                       # a texture name, or "#rrggbb": the pale whitecoat weave dyed that colour
+        if v == "SKIN": return skin
+        if v.startswith("#"): return tex_mat("whitecoat", (CLOTH_UV, CLOTH_UV), tint=tuple(srgb(v)))
+        return tex_mat(v, (CLOTH_UV, CLOTH_UV))
+    M = {n: cloth(O[n]) for n in ("top", "shirt", "pants", "shoes")}; hair = col_mat(C["hair"], 0.9) if C["hair"] else skin
     J = {"_who": who, "_k": k}; skirt = O["pants"] == "SKIN"           # a dress: skirt over hips and thighs, bare shins
     root = empty(name, loc); root.rotation_euler = (0, 0, math.radians(yaw)); J["root"] = root
     def piv(n, pa, p): J[n] = empty(f"{name}_{n}", p, pa); return J[n]
     hips = piv("hips", root, (0, 0, 0.95 * k)); chest = piv("chest", hips, (0, 0, 0.16 * k)); neck = piv("neck", chest, (0, 0, 0.40 * k))
     head = piv("head", neck, (0, 0, 0.08 * k))
     attach(cyl(f"{name}_pelvis", (0.2 if skirt else 0.17) * k, 0.24 * k, M["top"] if skirt else M["pants"], 8, (0, 0, -0.14 * k), r2=0.16 * k), hips).scale = (1, 0.78 if skirt else 0.7, 1)
+    if skirt:                            # one flared piece from the waist to the knee, so the legs read as a dress, not shorts
+        attach(cyl(f"{name}_skirt", 0.25 * k, 0.5 * k, M["top"], 8, (0, 0, -0.6 * k), r2=0.19 * k), hips).scale = (1, 0.85, 1)
     attach(cyl(f"{name}_torso", 0.165 * k, 0.48 * k, M["top"], 8, (0, 0, -0.06 * k), r2=0.195 * k), chest).scale = (1, 0.62, 1)
     if O["open_top"]: attach(box(f"{name}_shirt", (0.2 * k, 0.02 * k, 0.44 * k), M["shirt"], (0, -0.125 * k, -0.04 * k)), chest)
     attach(cyl(f"{name}_shoulders", 0.07 * k, 0.5 * k, M["top"], 6, (-0.25 * k, 0, 0.36 * k), (0, math.radians(90), 0)), chest)
