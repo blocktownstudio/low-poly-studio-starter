@@ -17,6 +17,16 @@ def run(cmd): subprocess.run(cmd, check=True, cwd=EP)
 
 
 # ---------- 1. picture ----------
+def flashes(sh):
+    """white screen flashes: each bolt prop's strike (unless \"flash\": false) plus the shot's own \"flash\": [seconds, ...]"""
+    ts_ = [p.get("t", 0.3) for p in sh.get("props", []) if p.get("kind") == "bolt" and p.get("flash", True)] + list(sh.get("flash", []))
+    f = 1 / FPS; out = ""
+    for t in ts_:                                   # bright, then two steps down; a smaller second pulse with the bolt's 2nd stroke
+        for a, b, al in ((0, 2, 0.8), (2, 3, 0.4), (3, 4, 0.15), (4, 5, 0.45), (5, 7, 0.15)):
+            out += f",drawbox=x=0:y=0:w=iw:h=ih:color=white@{al}:t=fill:enable='between(t,{t + a * f - 0.001:.3f},{t + b * f - 0.002:.3f})'"
+    return out
+
+
 def picture():
     lst = os.path.join(WORK, "shots.txt")
     with open(lst, "w") as fh:
@@ -25,7 +35,7 @@ def picture():
             have = len([f for f in os.listdir(src) if f.endswith(".png")]) if os.path.isdir(src) else 0
             if have < n: raise SystemExit(f"shot {i}: {have}/{n} frames rendered; run build.py first")
             run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", os.path.join(src, "%04d.png"), "-frames:v", str(n),
-                 "-vf", f"scale={OUTW}:{OUTH}:flags=neighbor", "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p", dst])
+                 "-vf", f"scale={OUTW}:{OUTH}:flags=neighbor" + flashes(spec["shots"][i]), "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p", dst])
             fh.write(f"file 's{i:02d}.mp4'\n")
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", os.path.join(WORK, "picture.mp4")])
 
@@ -81,7 +91,7 @@ def _write(path, xs):
 
 
 def sfx(kind, seed=0):
-    """soft, low synthesized effects (no beeps/lasers): whoosh, thud, pop, rumble, step, swish"""
+    """soft, low synthesized effects (no beeps/lasers): whoosh, thud, pop, rumble, thunder, step, swish"""
     r = random.Random(seed); out = []; lp_ = 0.0
     if kind in ("whoosh", "swish"):
         n = int(SR * (0.45 if kind == "whoosh" else 0.25))
@@ -95,6 +105,11 @@ def sfx(kind, seed=0):
     elif kind == "pop":
         n = int(SR * 0.09)
         for i in range(n): t = i / SR; out.append(math.sin(2 * math.pi * (420 - 2500 * t) * t) * math.exp(-t * 55) * 0.6)
+    elif kind == "thunder":                         # a soft, low roll: no crack, quick swell then a long fade
+        n = int(SR * 2.2); lp2 = 0.0
+        for i in range(n):
+            t = i / SR; env = min(1.0, t / 0.04) * (math.exp(-t * 2.4) + 0.35 * math.exp(-((t - 0.7) / 0.35) ** 2))
+            lp_ += 0.012 * (r.uniform(-1, 1) - lp_); lp2 += 0.05 * (lp_ - lp2); out.append(lp2 * env)
     elif kind == "rumble":
         n = int(SR * 1.2)
         for i in range(n):

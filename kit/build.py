@@ -45,13 +45,51 @@ def add_prop(p):
     elif kind == "cyl": ob = lp.cyl(p.get("name", "prop"), p.get("r", 0.3), p.get("h", 1.0), mat, p.get("seg", 8), at, rot, p.get("r2"))
     elif kind == "ball": ob = lp.ico(p.get("name", "prop"), p.get("r", 0.3), mat, p.get("sub", 1), at, tuple(p.get("scale", (1, 1, 1))))
     elif kind == "card": ob = lp.plane(p.get("name", "prop"), p.get("w", 1), p.get("h", 1), mat, at, rot)
+    elif kind == "bolt":                                 # lightning: strikes `at` (its tip) at time t, flickers for dur seconds
+        mat = lp.col_mat(p.get("color", "#eef3ff"), emit=p.get("emit", 12.0))
+        far = "screen" in p                              # a background bolt is bigger and thicker than one striking a spot nearby
+        ob = lp.bolt(p.get("name", "bolt"), p.get("h", 14.0 if far else 8.0), mat, at, p.get("r", 0.08 if far else 0.045), p.get("seed", 1),
+                     p.get("segs", 14 if far else 9), p.get("branches", 2))
+        ob["bolt"] = (p.get("t", 0.3), p.get("dur", 0.4))
+        if "screen" in p: ob["screen"] = p["screen"]                   # [x across the frame -1..1, metres from the camera]: placed after the camera
+        ld = bpy.data.lights.new("bolt_light", "POINT"); ld.color = (0.85, 0.9, 1.0); ld.shadow_soft_size = 0.5
+        lt = bpy.data.objects.new("bolt_light", ld); bpy.context.collection.objects.link(lt)
+        lt.location = V(at) + V((0, 0, 2.0)); lt["bolt_light"] = (p.get("t", 0.3), p.get("dur", 0.4), p.get("light", 250.0))
+        return ob
     else: raise ValueError("prop kind " + kind)
     if "spin" in p: ob.rotation_mode = "XYZ"; ob["spin"] = p["spin"]          # deg/s around Z, keyed below
     if "move" in p: ob["move"] = p["move"]                                      # [dx, dy, dz] over the shot
     return ob
 
 
+FLICKER = (1, 1, 0, 1, 1, 1, 0, 0, 1, 1)               # on/off per frame while a bolt is out: two strokes, like real strikes
+
+
+def place_bolts(cam):
+    """bolts with "screen": stand them in the background where the camera looks at the strike, so the whole bolt is in
+    frame wherever the camera is; their light goes just in front of the people, so faces flash too"""
+    s = bpy.context.scene; bolts = [o for o in bpy.data.objects if "bolt" in o]; lights = [o for o in bpy.data.objects if "bolt_light" in o]
+    for ob, lt in zip(bolts, lights):
+        s.frame_set(1 + round(ob["bolt"][0] * FPS)); m = cam.matrix_world; q = m.to_quaternion()
+        fwd = q @ V((0, 0, -1)); fwd.z = 0; fwd.normalize(); right = V((fwd.y, -fwd.x, 0))
+        if "screen" in ob:
+            x, d = ob["screen"]; half = math.tan(cam.data.angle_y / 2) * W / H
+            ob.location = m.translation + fwd * d + right * (x * d * half); ob.location.z = 0
+        hit = s.ray_cast(bpy.context.evaluated_depsgraph_get(), m.translation, q @ V((0, 0, -1)))   # how far away the subject is
+        dist = max(0.6, min(6.0, (hit[1] - m.translation).length)) if hit[0] else 3.0
+        lt.location = m.translation + V((0, 0, 0.4)); lt["bolt_light"] = (*lt["bolt_light"][:2], lt["bolt_light"][2] * dist ** 2)
+
+
 def key_props(n):
+    for ob in list(bpy.data.objects):                    # bolts: hidden, then on/off frames from t, then gone
+        if "bolt" not in ob and "bolt_light" not in ob: continue
+        t, dur = ob.get("bolt", ob.get("bolt_light"))[:2]; f0 = 1 + round(t * FPS); nf = max(2, round(dur * FPS))
+        for f in range(1, n + 1):
+            k = f - f0; on = 0 <= k < nf and FLICKER[k % len(FLICKER)]
+            if "bolt" in ob:
+                ob.hide_render = ob.hide_viewport = not on; ob.keyframe_insert("hide_render", frame=f); ob.keyframe_insert("hide_viewport", frame=f)
+            else:
+                ob.data.energy = ob["bolt_light"][2] * on; ob.data.keyframe_insert("energy", frame=f)
     for ob in bpy.data.objects:
         if "spin" not in ob and "move" not in ob: continue
         l0 = ob.location.copy(); r0 = ob.rotation_euler.z
@@ -134,7 +172,7 @@ def build_shot(i, sh, n):
         J = lp.person(f"p{j}", a.get("who", "hero"), (x, y, z), a.get("yaw", 0), a.get("expr", "neutral"), a.get("outfit"))
         motions.animate(J, a.get("do", "idle"), n, FPS, **a.get("opt", {})); actors.append(J)
     for p in sh.get("props", []): add_prop(p)
-    key_props(n); shoot(sh.get("cam", {}), actors, n); lp.setup_render(W, H, spec.get("samples", 8))
+    cam = shoot(sh.get("cam", {}), actors, n); place_bolts(cam); key_props(n); lp.setup_render(W, H, spec.get("samples", 8))
     return actors
 
 
@@ -168,7 +206,8 @@ def main():
                         r3.view_perspective = "CAMERA"; sp.lens = sc.camera.data.lens
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(EP, "blend", f"s{i:02d}.blend"), copy=True, compress=True)
         if STILL:
-            bpy.context.scene.frame_set(n // 2); lp.render_still(os.path.join(EP, "stills", f"s{i:02d}.png"))
+            bolts = [p.get("t", 0.3) for p in sh.get("props", []) if p.get("kind") == "bolt"]   # a bolt shot: show the strike
+            bpy.context.scene.frame_set(min(n, 1 + round(bolts[0] * FPS)) if bolts else n // 2); lp.render_still(os.path.join(EP, "stills", f"s{i:02d}.png"))
         else:
             os.makedirs(folder, exist_ok=True)
             for old in os.listdir(folder): os.remove(os.path.join(folder, old))

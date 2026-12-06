@@ -122,6 +122,26 @@ def box(name, size, mat, loc=(0, 0, 0), rot=(0, 0, 0), uv_m=1.0, origin="bottom"
     return _finish(name, bm, mat, loc, rot, uv_m)
 
 
+def bolt(name, h, mat, loc=(0, 0, 0), r=0.045, seed=1, segs=9, branches=2):
+    """a jagged lightning bolt from h metres up down to loc (its tip): square tubes along a random zigzag, plus short forks"""
+    import random; rnd = random.Random(seed); bm = bmesh.new()
+    def tube(a, b, w):
+        d = (b - a); n = d.normalized(); s = n.cross(V((0, 0, 1)) if abs(n.z) < 0.9 else V((1, 0, 0))).normalized() * w; t = n.cross(s).normalized() * w
+        vs = [bm.verts.new(p + o) for p in (a, b) for o in (s + t, s - t, -s - t, -s + t)]
+        for i in range(4):
+            j = (i + 1) % 4; bm.faces.new((vs[i], vs[j], vs[4 + j], vs[4 + i]))
+    step = h / segs; pts = [V((0, 0, h))]
+    for i in range(1, segs + 1):
+        z = h - i * step; j = 0 if i == segs else step * 0.55
+        pts.append(V((rnd.uniform(-j, j), rnd.uniform(-j * 0.5, j * 0.5), z)))
+    for a, b in zip(pts, pts[1:]): tube(a, b, r)
+    for k in range(branches):                         # forks off the upper half, thinner, angling down and out
+        p = pts[rnd.randint(1, max(1, segs // 2))]; side = rnd.choice((-1, 1)); q = p
+        for _ in range(3):
+            nq = q + V((side * rnd.uniform(0.3, 0.6) * step, rnd.uniform(-0.2, 0.2) * step, -rnd.uniform(0.6, 1.0) * step)); tube(q, nq, r * 0.55); q = nq
+    return _finish(name, bm, mat, loc, (0, 0, 0))
+
+
 def cyl(name, r, h, mat, seg=8, loc=(0, 0, 0), rot=(0, 0, 0), r2=None, uv_m=1.0):
     bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=h)
     for v in bm.verts: v.co.z += h / 2

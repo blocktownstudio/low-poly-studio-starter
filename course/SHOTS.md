@@ -121,7 +121,14 @@ Every shot should move. A frozen frame for more than half a second reads as dead
 ```
 
 `kind`: box, cyl (`r`, `h`, `r2` for a cone, `seg`), ball (`r`, `scale`), card (a flat picture, `w`, `h`).
-`at` is where a box or cyl **stands** (its bottom), but the **centre** of a ball. A bolt 3 m tall from z 2 is `"at": [x, y, 2]`, `"h": 3`.
+`at` is where a box or cyl **stands** (its bottom), but the **centre** of a ball. A pole 3 m tall from z 2 is `"at": [x, y, 2]`, `"h": 3`.
+
+**Lightning:** `{"kind": "bolt", "screen": [0.5, 9], "t": 0.25}` strikes at 0.25 s into the shot, flickers twice and is gone.
+`screen` puts it in the background where the camera looks: x across the frame (-1 left, 1 right) and metres from the
+camera, so the whole jagged bolt is in shot whatever the camera does. The screen flashes white with it and the people
+light up (`"flash": false` turns the white flash off). Add `"sfx": [{"kind": "thunder", "at": 0.25}]` for the roll.
+Options: `h` (height, 14), `r` (thickness, 0.08 at 9 m), `seed` (a different shape), `branches` (forks, 2), `dur` (0.4 s).
+Use `at` instead of `screen` to strike an exact spot (`at` is the tip). A shot can also flash with no bolt: `"flash": [1.2]`.
 The camera frames people, not props: keep a prop within about half a metre of the person in close and medium shots, or
 frame it yourself with an `env` camera. There are no liquids, animals or vehicles beyond the street's cars: build a stand-in
 from props, or tell that beat with a reaction (a face in shock, a `low` shot, a coloured backdrop) instead.
@@ -130,5 +137,5 @@ Motion: `spin` (degrees per second around Z), `move` ([dx, dy, dz] over the shot
 
 ### Sound effects
 
-`whoosh`, `swish`, `thud`, `step`, `pop`, `rumble`. They're synthesized soft and low, and sit 11 dB under the voice.
+`whoosh`, `swish`, `thud`, `step`, `pop`, `rumble`, `thunder`. They're synthesized soft and low, and sit 11 dB under the voice.
 Use them on a cut or a hit, not on every shot. Two or three per Short is usually right.
