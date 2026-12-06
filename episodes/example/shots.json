@@ -1,45 +1,390 @@
 {
  "title": "He stayed awake for 11 days",
- "fps": 30, "render": [360, 640], "samples": 8, "lufs": -16, "sfx_db": -11,
+ "fps": 30,
+ "render": [
+  360,
+  640
+ ],
+ "samples": 8,
+ "lufs": -16,
+ "sfx_db": -11,
  "shots": [
-  {"line": "In 1964, a seventeen year old stayed awake for eleven days straight.", "set": "room",
-   "cast": [{"who": "youngman", "at": "center", "expr": "deadpan", "do": "idle"}],
-   "cam": {"shot": "close", "move": "push"}},
-  {"line": "It started as a high school science fair project.", "set": "backdrop", "set_opts": {"color": "bd_blue"},
-   "cast": [{"who": "youngman", "expr": "smile", "do": "think"}],
-   "cam": {"shot": "medium", "move": "push"}},
-  {"line": "By day two, his eyes stopped focusing.", "set": "void",
-   "cast": [{"who": "youngman", "expr": "sad", "do": "idle"}],
-   "cam": {"shot": "extreme", "move": "push"}},
-  {"line": "On day four, he thought a street sign was a person.", "set": "street",
-   "cast": [{"who": "youngman", "at": "sidewalk", "expr": "shock", "do": "point", "yaw": 90}],
-   "props": [{"kind": "cyl", "r": 0.05, "h": 2.4, "color": "#808890", "at": [4.4, 3.0, 0]}, {"kind": "box", "size": [0.8, 0.06, 0.6], "color": "#2a8a3a", "at": [4.4, 3.0, 2.0]}],
-   "cam": {"shot": "medium", "move": "orbit", "side": 30}, "sfx": ["whoosh"]},
-  {"line": "Then he decided he was a famous football player.", "set": "backdrop", "set_opts": {"color": "bd_green"},
-   "cast": [{"who": "youngman", "expr": "smile", "do": "talk"}],
-   "cam": {"shot": "full", "move": "push"}},
-  {"line": "Scientists watched him the entire time.", "set": "room",
-   "cast": [{"who": "woman", "at": [-0.5, 0.3], "expr": "deadpan", "do": "think", "yaw": 15}, {"who": "hero", "at": [0.6, 0.5], "expr": "deadpan", "do": "idle", "yaw": -15}],
-   "cam": {"shot": "medium", "move": "drift", "group": true}},
-  {"line": "His words started slurring.", "set": "void",
-   "cast": [{"who": "youngman", "expr": "sad", "do": "talk"}],
-   "cam": {"shot": "close", "move": "shake"}},
-  {"line": "He forgot what he was saying, mid sentence.", "set": "room",
-   "cast": [{"who": "youngman", "expr": "deadpan", "do": "shrug"}],
-   "cam": {"shot": "medium", "move": "pull", "side": -20}},
-  {"line": "On day eleven, he finally slept.", "set": "backdrop", "set_opts": {"color": "bd_purple"},
-   "cast": [{"who": "youngman", "expr": "neutral", "do": "nod"}],
-   "cam": {"shot": "close", "move": "push"}, "sfx": ["thud"]},
-  {"line": "For fourteen hours.", "set": "room", "set_opts": {"sky": "space"},
-   "cam": {"shot": "env", "at": [-1.0, 0.6, 1.5], "look": [-1.0, 3.4, 1.5], "move": "push", "amount": 0.8, "fov": 82}},
-  {"line": "And woke up completely fine.", "set": "street",
-   "cast": [{"who": "youngman", "at": "sidewalk", "expr": "smile", "do": "walk"}],
-   "cam": {"shot": "medium", "move": "follow"}, "sfx": ["pop"]},
-  {"line": "But don't try it.", "set": "backdrop", "set_opts": {"color": "bd_red"},
-   "cast": [{"who": "hero", "expr": "deadpan", "do": "point"}],
-   "cam": {"shot": "close", "move": "push"}},
-  {"line": "The record book stopped tracking it, because it's too dangerous.", "set": "room",
-   "cast": [{"who": "hero", "expr": "deadpan", "do": "shrug"}],
-   "cam": {"shot": "full", "move": "pull", "side": 20}}
+  {
+   "line": "In 1964, a seventeen year old stayed awake for eleven days straight.",
+   "set": "room",
+   "cast": [
+    {
+     "who": "youngman",
+     "at": "center",
+     "expr": "deadpan",
+     "do": "idle"
+    }
+   ],
+   "cam": {
+    "shot": "wide",
+    "angle": "low",
+    "move": "push"
+   },
+   "cuts": [
+    {
+     "cam": {
+      "shot": "close",
+      "move": "push"
+     }
+    }
+   ]
+  },
+  {
+   "line": "It started as a high school science fair project.",
+   "set": "backdrop",
+   "set_opts": {
+    "color": "bd_blue"
+   },
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "smile",
+     "do": "think",
+     "yaw": -20
+    }
+   ],
+   "cam": {
+    "shot": "full",
+    "angle": "high",
+    "move": "push"
+   },
+   "props": [
+    {
+     "kind": "box",
+     "size": [
+      0.9,
+      0.5,
+      0.75
+     ],
+     "tex": "wood",
+     "at": [
+      0.75,
+      0.25,
+      0
+     ]
+    },
+    {
+     "kind": "ball",
+     "r": 0.16,
+     "color": "#3a7ad0",
+     "at": [
+      0.75,
+      0.25,
+      0.92
+     ],
+     "spin": 60
+    },
+    {
+     "kind": "cyl",
+     "r": 0.03,
+     "h": 0.12,
+     "color": "#808890",
+     "at": [
+      0.75,
+      0.25,
+      0.75
+     ]
+    }
+   ]
+  },
+  {
+   "line": "By day two, his eyes stopped focusing.",
+   "set": "void",
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "sad",
+     "do": "idle"
+    }
+   ],
+   "cam": {
+    "shot": "extreme",
+    "move": "push"
+   }
+  },
+  {
+   "line": "On day four, he thought a street sign was a person.",
+   "set": "street",
+   "cast": [
+    {
+     "who": "youngman",
+     "at": [
+      5.2,
+      10.5
+     ],
+     "expr": "shock",
+     "do": "point",
+     "yaw": 90
+    }
+   ],
+   "props": [
+    {
+     "kind": "cyl",
+     "r": 0.05,
+     "h": 2.4,
+     "color": "#808890",
+     "at": [
+      4.4,
+      10.5,
+      0
+     ]
+    },
+    {
+     "kind": "box",
+     "size": [
+      0.8,
+      0.06,
+      0.6
+     ],
+     "color": "#2a8a3a",
+     "at": [
+      4.4,
+      10.5,
+      2.0
+     ]
+    }
+   ],
+   "cam": {
+    "shot": "insert",
+    "prop": 1,
+    "side": -30,
+    "tilt": 0,
+    "move": "push"
+   },
+   "sfx": [
+    "whoosh"
+   ],
+   "cuts": [
+    {
+     "cam": {
+      "shot": "medium",
+      "angle": "low",
+      "move": "orbit",
+      "side": 30
+     }
+    }
+   ]
+  },
+  {
+   "line": "Then he decided he was a famous football player.",
+   "set": "backdrop",
+   "set_opts": {
+    "color": "bd_green"
+   },
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "smile",
+     "do": "talk"
+    }
+   ],
+   "cam": {
+    "shot": "low",
+    "move": "push"
+   }
+  },
+  {
+   "line": "Scientists watched him the entire time.",
+   "set": "room",
+   "cast": [
+    {
+     "who": "woman",
+     "at": [
+      -0.5,
+      0.3
+     ],
+     "expr": "deadpan",
+     "do": "think",
+     "yaw": 15
+    },
+    {
+     "who": "hero",
+     "at": [
+      0.6,
+      0.5
+     ],
+     "expr": "deadpan",
+     "do": "idle",
+     "yaw": -15
+    }
+   ],
+   "cam": {
+    "shot": "full",
+    "angle": "low",
+    "move": "drift",
+    "group": true
+   }
+  },
+  {
+   "line": "His words started slurring.",
+   "set": "void",
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "sad",
+     "do": "talk"
+    }
+   ],
+   "cam": {
+    "shot": "low",
+    "move": "shake"
+   }
+  },
+  {
+   "line": "He forgot what he was saying, mid sentence.",
+   "set": "room",
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "deadpan",
+     "do": "shrug"
+    }
+   ],
+   "cam": {
+    "shot": "wide",
+    "angle": "low",
+    "move": "pull",
+    "side": -20
+   }
+  },
+  {
+   "line": "On day eleven, he finally slept.",
+   "set": "backdrop",
+   "set_opts": {
+    "color": "bd_purple"
+   },
+   "cast": [
+    {
+     "who": "youngman",
+     "expr": "neutral",
+     "do": "nod"
+    }
+   ],
+   "cam": {
+    "shot": "medium",
+    "angle": "high",
+    "move": "push"
+   },
+   "sfx": [
+    "thud"
+   ]
+  },
+  {
+   "line": "For fourteen hours.",
+   "set": "room",
+   "set_opts": {
+    "sky": "space"
+   },
+   "cam": {
+    "shot": "env",
+    "at": [
+     -1.0,
+     0.6,
+     1.5
+    ],
+    "look": [
+     -1.0,
+     3.4,
+     1.5
+    ],
+    "move": "push",
+    "amount": 0.8,
+    "fov": 82
+   }
+  },
+  {
+   "line": "And woke up completely fine.",
+   "set": "street",
+   "cast": [
+    {
+     "who": "youngman",
+     "at": [
+      1.0,
+      6.0
+     ],
+     "expr": "smile",
+     "do": "walk",
+     "yaw": 0
+    }
+   ],
+   "cam": {
+    "shot": "full",
+    "move": "follow",
+    "side": 60
+   },
+   "sfx": [
+    "pop"
+   ]
+  },
+  {
+   "line": "But don't try it.",
+   "set": "backdrop",
+   "set_opts": {
+    "color": "bd_red"
+   },
+   "cast": [
+    {
+     "who": "hero",
+     "expr": "deadpan",
+     "do": "point"
+    }
+   ],
+   "cam": {
+    "shot": "low",
+    "move": "push"
+   }
+  },
+  {
+   "line": "The record book stopped tracking it, because it's too dangerous.",
+   "set": "room",
+   "cast": [
+    {
+     "who": "hero",
+     "expr": "deadpan",
+     "do": "shrug"
+    }
+   ],
+   "cam": {
+    "shot": "insert",
+    "prop": 1,
+    "side": 15,
+    "move": "push"
+   },
+   "props": [
+    {
+     "kind": "box",
+     "size": [
+      0.8,
+      0.5,
+      0.7
+     ],
+     "tex": "wood",
+     "at": [
+      0.9,
+      0.3,
+      0
+     ]
+    },
+    {
+     "kind": "box",
+     "size": [
+      0.3,
+      0.22,
+      0.06
+     ],
+     "color": "#a02020",
+     "at": [
+      0.9,
+      0.3,
+      0.7
+     ]
+    }
+   ]
+  }
  ]
 }

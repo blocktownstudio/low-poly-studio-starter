@@ -89,17 +89,20 @@ def place_bolts(cam):
         lt.location = m.translation + V((0, 0, 0.4)); lt["bolt_light"] = (*lt["bolt_light"][:2], lt["bolt_light"][2] * dist ** 2)
 
 
-def cutaway(cam, n, keep):
+def cutaway(cam, n, keep, actors=()):
     """a wall, door or shelf between the camera and what it looks at is hidden from the camera (it still lights the scene),
     the way a game cuts away the near wall of a room. keep = objects that are never hidden (the people and the props)"""
     s = bpy.context.scene; hidden = set()
     for f in sorted({1, max(1, n // 2), n}):
         s.frame_set(f); m = cam.matrix_world; c0 = m.translation.copy(); d = (m.to_quaternion() @ V((0, 0, -1))).normalized()
+        # only what stands in front of the subject: the person, or the point an env/insert camera looks at (its back wall stays)
+        reach = (V(cam["look"]) - c0).length if "look" in cam else min([(joint_world(A, "chest") - c0).length for A in actors] or [6.0])
         for off in (V((0, 0, 0)), V((0.25, 0, 0)), V((-0.25, 0, 0))):  # the centre ray and two beside it
             o = c0 + (m.to_quaternion() @ off)
             for _ in range(6):
                 hit, loc, nrm, idx, ob, mtx = s.ray_cast(bpy.context.evaluated_depsgraph_get(), o, d, distance=60)
                 if not hit or ob.name in keep or (loc - c0).length > 12: break
+                if (loc - c0).length > reach - 0.4: break
                 if ob.name in hidden or ((loc - c0).length < 6.0 and abs(nrm.z) < 0.5): hidden.add(ob.name); ob.visible_camera = False   # walls, not floors
                 else: break
                 o = loc + d * 0.01
@@ -164,7 +167,7 @@ def shoot(cam_spec, actors, n, props=()):
             elif move == "orbit":
                 a = math.radians(c.get("amount", 25) * (u - 0.5)); r = p0 - look; p = look + V((r.x * math.cos(a) - r.y * math.sin(a), r.x * math.sin(a) + r.y * math.cos(a), r.z))
             if move == "shake": p = p + V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
-            cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 72))
+            cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 72)); cam["look"] = tuple(look)
             cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
         return cam
     J = actors[c.get("on", 0)]; tj, dist, dh, fov = SHOTS[shot]; fov = c.get("fov", fov); kk = J["_k"]; dist *= kk; dh *= kk
@@ -239,7 +242,7 @@ def build_shot(i, sh, n):
         for pr in props:
             stack = [pr]
             while stack: o = stack.pop(); keep.add(o.name); stack.extend(o.children)
-        cutaway(cam, n, keep)
+        cutaway(cam, n, keep, actors)
     key_props(n); lp.setup_render(W, H, spec.get("samples", 8))
     return actors
 
