@@ -10,6 +10,8 @@ import sys, os, json, subprocess, re, math, wave, struct, random, platform
 EP = os.path.abspath(sys.argv[1]); spec = json.load(open(os.path.join(EP, "shots.json"), encoding="utf-8"))
 T = json.load(open(os.path.join(EP, "timing.json"))); FPS = spec.get("fps", 30); OUTW, OUTH = 1080, 1920
 WORK = os.path.join(EP, "work"); os.makedirs(WORK, exist_ok=True)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import cuts
+PIC, PT = cuts.expand(spec["shots"], T["shots"], FPS)                   # picture shots ("cuts" split a line); sound follows the lines
 CAP = dict(dict(words=3, size=52, y=0.699, color=(244, 255, 12), outline=3.2, font="Verdana", lower=True), **spec.get("captions", {}))
 
 
@@ -17,6 +19,14 @@ def run(cmd): subprocess.run(cmd, check=True, cwd=EP)
 
 
 # ---------- 1. picture ----------
+def grade():
+    """the colour grade, on the small frames before the ×3 so grain comes out as chunky pixels. shots.json \"look\":
+    contrast (1.15 matches the reference's measured contrast), saturation (0.92), grain (0 = none, as in the reference; 0.3-0.6 subtle)"""
+    L = spec.get("look", {}); g = float(L.get("grain", 0))
+    return (f"eq=contrast={L.get('contrast', 1.15)}:saturation={L.get('saturation', 0.92)},"
+            + (f"noise=c0s={round(g * 22)}:c0f=t+u:c1s={round(g * 6)}:c1f=t:c2s={round(g * 6)}:c2f=t," if g > 0 else ""))
+
+
 def flashes(sh):
     """white screen flashes: each bolt prop's strike (unless \"flash\": false) plus the shot's own \"flash\": [seconds, ...]"""
     ts_ = [p.get("t", 0.3) for p in sh.get("props", []) if p.get("kind") == "bolt" and p.get("flash", True)] + list(sh.get("flash", []))
@@ -30,12 +40,12 @@ def flashes(sh):
 def picture():
     lst = os.path.join(WORK, "shots.txt")
     with open(lst, "w") as fh:
-        for i, s in enumerate(T["shots"]):
+        for i, s in enumerate(PT):
             n = max(2, round(s["dur"] * FPS)); src = os.path.join(EP, "frames", f"s{i:02d}"); dst = os.path.join(WORK, f"s{i:02d}.mp4")
             have = len([f for f in os.listdir(src) if f.endswith(".png")]) if os.path.isdir(src) else 0
             if have < n: raise SystemExit(f"shot {i}: {have}/{n} frames rendered; run build.py first")
             run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", os.path.join(src, "%04d.png"), "-frames:v", str(n),
-                 "-vf", f"scale={OUTW}:{OUTH}:flags=neighbor" + flashes(spec["shots"][i]), "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p", dst])
+                 "-vf", grade() + f"scale={OUTW}:{OUTH}:flags=neighbor" + flashes(PIC[i]), "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p", dst])
             fh.write(f"file 's{i:02d}.mp4'\n")
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", os.path.join(WORK, "picture.mp4")])
 
@@ -171,7 +181,7 @@ def main():
     run([caption_ffmpeg(), "-y", "-loglevel", "error", "-i", os.path.join(WORK, "picture.mp4"), "-i", os.path.join(WORK, "mix.wav"),
          "-vf", f"ass=work/captions.ass:fontsdir={fontsdir}", "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out])
-    print(f"[finish] {out}  {T['total']:.1f}s  {len(T['shots'])} shots  {n} captions")
+    print(f"[finish] {out}  {T['total']:.1f}s  {len(PT)} shots  {n} captions")
 
 
 main()

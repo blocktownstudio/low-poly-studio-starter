@@ -34,9 +34,15 @@ The voice decides each shot's length (its line plus a 0.12 s breath, never under
 | `captions` | see below | caption style overrides |
 | `watermark` | none | `{"text": "@yourname", "at": 9.0, "dur": 1.6, "size": 120}`: a quick pop mid-video |
 | `out` | short.mp4 | output file name in the episode folder |
+| `look` | see below | the colour grade, film grain and shadows |
 
 `captions` keys: `words` (3 per caption), `size` (52), `y` (0.699 = 70% down), `color` ([244,255,12] yellow),
 `outline` (3.2), `font` ("Verdana"), `lower` (true = lowercase). Drop a .ttf into `assets/fonts/` to use your own font.
+
+`look` keys: `contrast` (1.15) and `saturation` (0.92) match the measured reference channel and are always on;
+`grain` (0 = none; 0.3-0.6 is a subtle film grain, chunky like the pixels) and `shadows` (false; true = the sun and
+lamps cast soft shadows, which grounds people and things outdoors). The reference channel uses neither: they are
+a style choice. Example: `"look": {"grain": 0.5, "shadows": true}`.
 
 ## A shot
 
@@ -50,6 +56,21 @@ The voice decides each shot's length (its line plus a 0.12 s breath, never under
 | `props` | extra objects (list) |
 | `cam` | the camera |
 | `sfx` | soft sound effects: `["whoosh"]` or `[{"kind": "thud", "at": 0.4}]` |
+| `cuts` | more camera set-ups on the same line (below) |
+
+**Cuts: two or three shots on one line.** One camera for a whole line is how a Short starts to feel slow. Add
+`"cuts"` to cut away part-way through the line, without touching the voice:
+
+```json
+{"line": "He ran out of a burning lookout tower.", "set": "field", "cast": [...], "props": [...],
+ "cam": {"shot": "insert", "prop": 0},
+ "cuts": [{"at": 1.5, "cam": {"shot": "full", "angle": "low", "move": "follow"}}]}
+```
+
+Each cut starts `at` seconds into the line (leave it out to split the line evenly) and keeps the shot's set, cast
+and props; any key it gives (`cam`, `cast`, `props`, `set`, `sfx`...) replaces that key for the cut. Bolts stay in the
+part they were written in. Parts shorter than 0.4 s are refused. Frames are numbered by picture shot, so a Short of
+14 lines with 10 cuts renders `frames/s00`..`s23`, and `--only` takes those numbers.
 
 ### Sets and their spots
 
@@ -79,11 +100,16 @@ Skies: `sky`, `skydusk`, `space`, `trippy`. Any texture name in `assets/tex/` wo
   `angry`, `pain`)
 - `do` (the motion, looped or played through the shot): `idle`, `talk`, `walk`, `point`, `shrug`, `think`, `cower`,
   `scared`, `nod` (the full kit adds 16 more: run, wave, scream, laugh, sit, lie, jump, fall_back, tremble, celebrate...)
-- `opt`: `speed_mul` (walk speed), `travel` (false = walk on the spot), `turn` (degrees over the shot)
+- `opt`: `speed_mul` (walk speed), `travel` (false = walk on the spot; don't: see below), `turn` (degrees over the shot)
 - `yaw`: degrees; 0 faces the default camera, 90 faces right
 - `z`: height off the floor (e.g. 0.5 to lie on a bed)
 - `outfit`: `hero`, `suit`, `labcoat`, `casual`, `dress`, `scrubs`, `hazmat`. `youngman` and `hero` both wear red tops by
   default: give one a different outfit when they share a Short
+
+**Walks and runs go somewhere.** A walking or running person moves through the set (3.6 m/s running, 1.35 m/s
+walking), so leave room ahead of them and frame them with `"move": "follow"`, which tracks them. `"side": 70-90`
+follows from the side, the clearest read of speed. `"travel": false` makes them run on the spot, and that reads as
+fake: use it only when the camera is so close that the feet are out of frame.
 
 ### Camera (`cam`)
 
@@ -102,11 +128,22 @@ otherwise only `on` is framed and the others can fall outside the picture.
 | `high` | from above (small, helpless) |
 | `top` | straight down (`push`/`pull` move it down/up) |
 | `ots` | over the shoulder of `on`, looking at `look_at` |
+| `insert` | a close look at a thing: `"prop": 2` frames the shot's third prop (or `"look": [x,y,z]`, `"size": 0.6`) |
 | `env` | no person: you give `"at": [x,y,z]` (camera) and `"look": [x,y,z]` |
 
 `move`: `static`, `push` (slow push in, the default energy), `pull`, `orbit` (`amount` degrees), `rise`, `follow`, `shake`, `drift`.
 On an `env` camera, `follow` works like `drift` (there's nobody to follow).
 Also: `side` (degrees around the person), `dist_mul` (further/closer), `fov`, `roll`, `amount`.
+`angle` moves any person shot off eye level: `low` (camera at knee height, looking up), `ground` (at the grass),
+`high` (from above). An `insert` takes `side` and `tilt` (degrees above the thing, 22; 0-5 looks up at something tall).
+Indoors, walls between the camera and the people are hidden for that shot, so a wide shot in a small room still works.
+
+**The mix (check.py measures it).** In the 40 reference Shorts, by screen time: wide shots (`wide`, `full`,
+`high`, `top`, `env`) 25-30 %, inserts (a hand, a thing, a sign) about 20 %, off eye level (`low`/`high`/`top`
+or any `angle`) about 40 %, face close-ups (`close`, `extreme`) about 10 %. A Short that is mostly `medium` and
+`close` reads as "always a frame of his face". check.py warns when wide shots are under 25 %, inserts under
+10 %, off-eye under 25 %, face close-ups over 20 % or medium-or-closer over 50 %. Lenses follow the reference too:
+about 70° wide, 60° medium, 50-55° close.
 Medium, full, wide and high shots back off by themselves until the top of the head (and, wider than medium, raised
 hands) stays in frame for the whole shot, push included. Setting `dist_mul` turns that off: you chose the distance.
 Every shot should move. A frozen frame for more than half a second reads as dead air, and check.py measures this.
@@ -130,8 +167,14 @@ light up (`"flash": false` turns the white flash off). Add `"sfx": [{"kind": "th
 Options: `h` (height, 14), `r` (thickness, 0.08 at 9 m), `seed` (a different shape), `branches` (forks, 2), `dur` (0.4 s).
 Use `at` instead of `screen` to strike an exact spot (`at` is the tip). A shot can also flash with no bolt: `"flash": [1.2]`.
 The camera frames people, not props: keep a prop within about half a metre of the person in close and medium shots, or
-frame it yourself with an `env` camera. There are no liquids, animals or vehicles beyond the street's cars: build a stand-in
-from props, or tell that beat with a reaction (a face in shock, a `low` shot, a coloured backdrop) instead.
+give it its own `insert` shot.
+**Carried props:** `"on": [0, "head"]` sticks the prop to person 0's `head` (also `chest`, `hips`, `hand_L`, `hand_R`)
+and `at` becomes the offset from that joint: fire on a head is `{"kind": "ball", "r": 0.11, "scale": [1, 1, 1.5],
+"color": "#ff5200", "emit": 2.5, "on": [0, "head"], "at": [0, 0, 0.36]}`; a stick in a hand is a `cyl` with
+`"on": [0, "hand_R"], "rot": [90, 0, 0]`.
+The full kit adds vehicles, buildings and animals as props: a truck and a car that drive, a house, a lookout
+tower, and a bear, a dog and a deer that walk, sniff and rear up. Here, build a stand-in from props, or tell that
+beat with a reaction (a face in shock, a `low` shot, a coloured backdrop) instead.
 Look: `color` (hex) or `tex` (any name in `assets/tex/`, `uv` to repeat it), `emit` for a glow.
 Motion: `spin` (degrees per second around Z), `move` ([dx, dy, dz] over the shot). `rot` is in degrees.
 

@@ -6,6 +6,8 @@ import sys, os, json, re, subprocess, statistics
 
 EP = os.path.abspath(sys.argv[1]); spec = json.load(open(os.path.join(EP, "shots.json"), encoding="utf-8"))
 T = json.load(open(os.path.join(EP, "timing.json"))); out = os.path.join(EP, spec.get("out", "short.mp4"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import cuts
+PIC, PT = cuts.expand(spec["shots"], T["shots"], spec.get("fps", 30))   # picture shots: a line with "cuts" is several shots
 TARGET = dict(length=(24, 44), shot_median=(1.4, 3.2), cuts_per_10s=(3.0, 6.0), wps=(3.0, 4.2), lufs=(-18, -14.5),
               max_shot=6.0, captions_words=(1, 3), size=(1080, 1920), still_frac_max=0.4)
 
@@ -26,8 +28,21 @@ def frozen_share():
     return sum(float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", e))
 
 
+def shot_mix(durs):
+    """share of screen time by kind of shot, against the reference mix (course/03): wide 25-30 %, inserts about 20 %,
+    off eye level about 40 %, face close-ups (close + extreme) about 10 %. Returns the numbers and what's missing."""
+    tot = sum(durs); share = lambda f: sum(d for d, sh in zip(durs, PIC) if f(sh.get("cam", {}))) / tot
+    m = dict(wide=share(lambda c: c.get("shot") in ("wide", "full", "high", "top", "env")),
+             insert=share(lambda c: c.get("shot") == "insert"),
+             off_eye=share(lambda c: c.get("shot") in ("low", "high", "top") or c.get("angle", "eye") != "eye"),
+             faces=share(lambda c: c.get("shot") in ("close", "extreme")),
+             one_face=share(lambda c: c.get("shot") in ("close", "extreme", "medium")))
+    miss = [f"wide {m['wide']:.0%} (want 25%+)"] * (m["wide"] < 0.25) + [f"inserts {m['insert']:.0%} (want 10%+)"] * (m["insert"] < 0.10)         + [f"off eye level {m['off_eye']:.0%} (want 25%+)"] * (m["off_eye"] < 0.25) + [f"face close-ups {m['faces']:.0%} (want 20% or less)"] * (m["faces"] > 0.20)         + [f"medium-or-closer {m['one_face']:.0%} (want 50% or less)"] * (m["one_face"] > 0.50)
+    return m, miss
+
+
 def main():
-    dur, size = probe(); durs = [s["dur"] for s in T["shots"]]; words = len(T["words"]); speech = sum(s["speech"] for s in T["shots"])
+    dur, size = probe(); durs = [s["dur"] for s in PT]; words = len(T["words"]); speech = sum(s["speech"] for s in T["shots"])
     ass = open(os.path.join(EP, "work", "captions.ass"), encoding="utf-8").read(); caps = ass.count("Dialogue: 0,")
     sec = lambda t: (lambda h, mm, x: int(h) * 3600 + int(mm) * 60 + float(x))(*t.split(":"))
     iv = [(sec(l.split(",")[1]), sec(l.split(",")[2])) for l in ass.splitlines() if l.startswith("Dialogue: 0,")]
@@ -45,6 +60,8 @@ def main():
     chk("size", tuple(size) == TARGET["size"], False, f"{size[0]}x{size[1]}")
     chk("always moving", m["frozen_s"] <= TARGET["still_frac_max"] * dur, True, f"{m['frozen_s']:.1f}s frozen")
     chk("captions", caps >= words / 3 - 1 and not overlaps, False, f"{caps} captions for {words} words" + (f", {overlaps} OVERLAP" if overlaps else ""))
+    mix, miss = shot_mix(durs); m["mix"] = mix
+    chk("shot mix", not miss, True, "; ".join(miss) if miss else f"wide {mix['wide']:.0%}, inserts {mix['insert']:.0%}, off eye {mix['off_eye']:.0%}, face close-ups {mix['faces']:.0%}")
     for n, s, note in res: print(f"  {s:4}  {n:14} {note}")
     json.dump(dict(measured=m, results=res), open(os.path.join(EP, "check.json"), "w"), indent=1, default=str)
     bad = [r for r in res if r[1] == "FAIL"]; print(f"[check] {len(res) - len(bad)}/{len(res)} passed or warned, {len(bad)} failed"); sys.exit(1 if bad else 0)

@@ -330,8 +330,11 @@ def world(img=None, strength=1.0, flat=None):
     nt.links.new(env.outputs["Color"], bg.inputs["Color"]); return w
 
 
+LOOK = dict(shadows=False)          # shots.json "look": {"shadows": true} turns on soft sun shadows (the reference has none)
+
+
 def sun(energy=3.0, rot=(50, 0, 30), shadow=False, color=(1, 0.97, 0.92)):
-    ld = bpy.data.lights.new("Sun", "SUN"); ld.energy = energy; ld.angle = math.radians(10); ld.color = color; ld.use_shadow = shadow
+    ld = bpy.data.lights.new("Sun", "SUN"); ld.energy = energy; ld.angle = math.radians(10); ld.color = color; ld.use_shadow = shadow or LOOK["shadows"]
     ob = bpy.data.objects.new("Sun", ld); bpy.context.scene.collection.objects.link(ob); ob.rotation_euler = tuple(math.radians(a) for a in rot); return ob
 
 

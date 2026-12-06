@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Vector as V
 from bpy_extras.object_utils import world_to_camera_view
-import lp, sets, motions
+import lp, sets, motions, cuts
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 EP = os.path.abspath(argv[0]); ONLY = None; STILL = "--still" in argv; BLEND = "--blend" in argv
@@ -21,11 +21,13 @@ timing = json.load(open(os.path.join(EP, "timing.json"))) if os.path.exists(os.p
 
 # camera presets: target joint, distance (m), height offset from target (m), vertical FOV (deg), for a 1.8 m person;
 # distance and height scale with the person's size, so a kid in a close-up fills the frame like an adult does
+# lenses follow the reference channel (measured, course/03): wide 65-75 deg, medium 55-65, close-ups 45-60
 SHOTS = {
-    "extreme": ("head", 0.42, 0.0, 80), "close": ("head", 0.62, 0.02, 78), "medium": ("neck", 0.95, 0.04, 72),
-    "full": ("hips", 1.55, 0.3, 76), "wide": ("hips", 2.6, 0.8, 84), "low": ("head", 1.3, -1.25, 82),
-    "high": ("hips", 1.6, 2.6, 78), "top": ("hips", 0.4, 4.2, 74), "ots": ("head", 0.9, 0.15, 74),
+    "extreme": ("head", 0.76, 0.0, 50), "close": ("head", 0.96, 0.02, 55), "medium": ("neck", 1.2, 0.04, 60),
+    "full": ("hips", 1.86, 0.3, 66), "wide": ("hips", 3.6, 0.8, 72), "low": ("head", 1.3, -1.25, 82),
+    "high": ("hips", 1.92, 3.1, 68), "top": ("hips", 0.4, 5.5, 60), "ots": ("head", 1.18, 0.15, 60),
 }
+ANGLES = ("eye", "low", "high", "ground")                # "angle" on any person shot: where the camera sits
 MOVES = ("static", "push", "pull", "orbit", "rise", "follow", "shake", "drift")
 
 
@@ -56,7 +58,14 @@ def add_prop(p):
         lt = bpy.data.objects.new("bolt_light", ld); bpy.context.collection.objects.link(lt)
         lt.location = V(at) + V((0, 0, 2.0)); lt["bolt_light"] = (p.get("t", 0.3), p.get("dur", 0.4), p.get("light", 250.0))
         return ob
-    else: raise ValueError("prop kind " + kind)
+    else:
+        try: import things_pro
+        except ImportError: things_pro = None
+        if things_pro is None or kind not in things_pro.KINDS:
+            have = "box, cyl, ball, card, bolt" + (", " + ", ".join(things_pro.KINDS) if things_pro else "")
+            raise SystemExit(f"prop kind '{kind}' isn't in this kit. Kinds here: {have}" + ("" if things_pro else
+                             ". The full Low Poly Studio kit adds trucks, cars, houses, a lookout tower and animals (bear, dog, deer)."))
+        ob = things_pro.make(kind, p, at, math.radians(p.get("yaw", 0))); ob["thing"] = True; return ob
     if "spin" in p: ob.rotation_mode = "XYZ"; ob["spin"] = p["spin"]          # deg/s around Z, keyed below
     if "move" in p: ob["move"] = p["move"]                                      # [dx, dy, dz] over the shot
     return ob
@@ -78,6 +87,23 @@ def place_bolts(cam):
         hit = s.ray_cast(bpy.context.evaluated_depsgraph_get(), m.translation, q @ V((0, 0, -1)))   # how far away the subject is
         dist = max(0.6, min(6.0, (hit[1] - m.translation).length)) if hit[0] else 3.0
         lt.location = m.translation + V((0, 0, 0.4)); lt["bolt_light"] = (*lt["bolt_light"][:2], lt["bolt_light"][2] * dist ** 2)
+
+
+def cutaway(cam, n, keep):
+    """a wall, door or shelf between the camera and what it looks at is hidden from the camera (it still lights the scene),
+    the way a game cuts away the near wall of a room. keep = objects that are never hidden (the people and the props)"""
+    s = bpy.context.scene; hidden = set()
+    for f in sorted({1, max(1, n // 2), n}):
+        s.frame_set(f); m = cam.matrix_world; c0 = m.translation.copy(); d = (m.to_quaternion() @ V((0, 0, -1))).normalized()
+        for off in (V((0, 0, 0)), V((0.25, 0, 0)), V((-0.25, 0, 0))):  # the centre ray and two beside it
+            o = c0 + (m.to_quaternion() @ off)
+            for _ in range(6):
+                hit, loc, nrm, idx, ob, mtx = s.ray_cast(bpy.context.evaluated_depsgraph_get(), o, d, distance=60)
+                if not hit or ob.name in keep or (loc - c0).length > 12: break
+                if ob.name in hidden or ((loc - c0).length < 6.0 and abs(nrm.z) < 0.5): hidden.add(ob.name); ob.visible_camera = False   # walls, not floors
+                else: break
+                o = loc + d * 0.01
+    return hidden
 
 
 def key_props(n):
@@ -102,14 +128,35 @@ def key_props(n):
                 for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
 
 
-def shoot(cam_spec, actors, n):
+def bbox_world(ob):
+    """min/max corners of an object and everything parented under it"""
+    pts = []
+    def walk(o):
+        if o.type == "MESH" and not o.get("bolt"): pts.extend(o.matrix_world @ V(c) for c in o.bound_box)
+        for ch in o.children: walk(ch)
+    walk(ob)
+    if not pts: p = ob.matrix_world.translation; return p - V((0.2, 0.2, 0.2)), p + V((0.2, 0.2, 0.2))
+    return V((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts))), V((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+
+
+def shoot(cam_spec, actors, n, props=()):
     """keys the camera for frames 1..n from a preset relative to the actor's facing at frame 1"""
-    s = bpy.context.scene; c = cam_spec; move = c.get("move", "drift"); shot = c.get("shot", "medium")
+    s = bpy.context.scene; c = dict(cam_spec); move = c.get("move", "drift"); shot = c.get("shot", "medium")
     cam = lp.camera((0, -3, 1.6), (0, 0, 1.4), c.get("fov", 70)); rnd = __import__("random").Random(c.get("seed", 1))
+    if shot == "insert":                                 # a close look at a thing: frame prop number `prop` (or the point `look`)
+        s.frame_set(min(n, 1 + round(0.5 * FPS)))
+        if "prop" in c:
+            if c["prop"] >= len(props): raise SystemExit(f"insert shot: there's no prop number {c['prop']} (this shot has {len(props)})")
+            lo, hi = bbox_world(props[c["prop"]]); look = (lo + hi) / 2; size = max((hi - lo).length, 0.15)
+        else: look = V(c.get("look", (0, 0, 1))); size = c.get("size", 0.6)
+        fov = c.get("fov", 45); hf = 2 * math.atan(math.tan(math.radians(fov) / 2) * W / H)
+        d = c.get("dist", size / 0.75 / (2 * math.tan(hf / 2))) * c.get("dist_mul", 1.0); yaw = math.radians(c.get("side", 0)); el = math.radians(c.get("tilt", 22))
+        c["at"] = tuple(look + V((math.sin(yaw) * math.cos(el), -math.cos(yaw) * math.cos(el), math.sin(el))) * d); c["look"] = tuple(look)
+        c["fov"] = fov; c.setdefault("amount", d * 0.25 if move in ("push", "pull") else 20); shot = "env"
     if shot == "env" or not actors:
         p0 = V(c.get("at", (0, -3, 1.6))); look = V(c.get("look", (0, 0, 1.4)))
         for f in range(1, n + 1):
-            u = (f - 1) / max(1, n - 1); d = (look - p0).normalized(); p = p0.copy()
+            u = (f - 1) / max(1, n - 1); u = u * u * (3 - 2 * u); d = (look - p0).normalized(); p = p0.copy()   # eased in and out
             if move == "push": p = p0 + d * c.get("amount", 1.2) * u
             elif move == "pull": p = p0 - d * c.get("amount", 1.2) * u
             elif move == "rise": p = p0 + V((0, 0, c.get("amount", 0.8) * u))
@@ -117,7 +164,7 @@ def shoot(cam_spec, actors, n):
             elif move == "orbit":
                 a = math.radians(c.get("amount", 25) * (u - 0.5)); r = p0 - look; p = look + V((r.x * math.cos(a) - r.y * math.sin(a), r.x * math.sin(a) + r.y * math.cos(a), r.z))
             if move == "shake": p = p + V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
-            cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 84))
+            cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(c.get("fov", 72))
             cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
         return cam
     J = actors[c.get("on", 0)]; tj, dist, dh, fov = SHOTS[shot]; fov = c.get("fov", fov); kk = J["_k"]; dist *= kk; dh *= kk
@@ -147,6 +194,7 @@ def key_cam(cam, c, actors, J, shot, move, fov, tj, dist, dh, base_t, fwd, rnd, 
     s = bpy.context.scene; rnd.seed(c.get("seed", 1))
     for f in range(1, n + 1):
         u = (f - 1) / max(1, n - 1); s.frame_set(f)
+        if move in ("push", "pull", "orbit", "rise"): u = u * u * (3 - 2 * u)   # moves ease in and out, like the reference
         t = joint_world(J, tj) if move == "follow" else base_t.copy()
         if move == "follow": t.z = base_t.z                              # follow sideways/forward, not every bob
         k = {"push": 1.0 - 0.24 * u, "pull": 0.76 + 0.24 * u, "drift": 1.0 - 0.05 * u}.get(move, 1.0) * c.get("dist_mul", 1.0)
@@ -158,6 +206,10 @@ def key_cam(cam, c, actors, J, shot, move, fov, tj, dist, dh, base_t, fwd, rnd, 
         look = t.copy()
         if shot == "ots" and len(actors) > 1: look = joint_world(actors[c.get("look_at", 1)], "head")
         if shot == "top": p = t + V((0.001, -0.25, dh * k))                 # push/pull move the overhead camera down/up
+        ang = c.get("angle", "eye"); ground = J["root"].matrix_world.translation.z; hd = (p - t).xy.length
+        if ang == "low": p.z = ground + 0.45 * J["_k"]                  # under the eyes, looking up: big and heroic, shows the sky
+        elif ang == "ground": p.z = ground + 0.12
+        elif ang == "high": p.z = t.z + hd * 0.8                         # about 40 degrees down: shows the floor and the set
         if move == "shake": p += V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.012
         cam.location = p; lp.aim(cam, look, c.get("roll", 0)); cam.data.angle_y = math.radians(fov)
         cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
@@ -171,13 +223,32 @@ def build_shot(i, sh, n):
         x, y = spot(info, a.get("at")); z = a.get("z", 0.0)
         J = lp.person(f"p{j}", a.get("who", "hero"), (x, y, z), a.get("yaw", 0), a.get("expr", "neutral"), a.get("outfit"))
         motions.animate(J, a.get("do", "idle"), n, FPS, **a.get("opt", {})); actors.append(J)
-    for p in sh.get("props", []): add_prop(p)
-    cam = shoot(sh.get("cam", {}), actors, n); place_bolts(cam); key_props(n); lp.setup_render(W, H, spec.get("samples", 8))
+    props = []
+    for p in sh.get("props", []):                                        # "on": [person, joint] carries a prop (fire on a head, a stick in a hand)
+        ob = add_prop(p)
+        if "on" in p:
+            j, joint = p["on"]
+            if j >= len(actors) or joint not in actors[j]: raise SystemExit(f"prop 'on': no person {j} with a joint '{joint}' (joints: head, chest, hips, hand_L, hand_R)")
+            ob.parent = actors[j][joint]; ob.location = V(tuple(p.get("at", (0, 0, 0))) + (0,) * (3 - len(p.get("at", (0, 0, 0)))))
+        props.append(ob)
+    for ob in props:                                                     # animals and vehicles move before the camera frames them
+        if ob.get("thing"): import things_pro; things_pro.animate(ob, n, FPS)
+    cam = shoot(sh.get("cam", {}), actors, n, props); place_bolts(cam)
+    if info.get("inside"):
+        keep = {o.name for o in bpy.data.objects if any(o.name.startswith(f"p{j}_") or o.name == f"p{j}" for j in range(len(actors)))}
+        for pr in props:
+            stack = [pr]
+            while stack: o = stack.pop(); keep.add(o.name); stack.extend(o.children)
+        cutaway(cam, n, keep)
+    key_props(n); lp.setup_render(W, H, spec.get("samples", 8))
     return actors
 
 
 def main():
-    shots = spec["shots"]; out = os.path.join(EP, "frames"); t0 = time.time(); total = 0
+    est = [dict(start=0, dur=max(1.6, len(s.get("line", "").split()) / 3.5 + 0.2)) for s in spec["shots"]]   # no voice yet: a guess
+    shots, tims = cuts.expand(spec["shots"], timing["shots"] if timing else est, FPS)   # "cuts": several shots on one line
+    out = os.path.join(EP, "frames"); t0 = time.time(); total = 0
+    lp.LOOK.update(shadows=bool(spec.get("look", {}).get("shadows", False)))
     if os.path.isdir(os.path.join(EP, "faces")): lp.FACE_DIRS.insert(0, os.path.join(EP, "faces"))   # this episode's own faces win
     pj = os.path.join(EP, "people.json")                                 # this episode's own people (faces: python kit/faces.py --episode)
     if os.path.exists(pj):
@@ -187,7 +258,7 @@ def main():
     if os.path.exists(ext): exec(compile(open(ext, encoding="utf-8").read(), ext, "exec"), dict(lp=lp, sets=sets, motions=motions, __file__=ext))
     for i, sh in enumerate(shots):
         if ONLY and i not in ONLY: continue
-        dur = timing["shots"][i]["dur"] if timing else max(1.6, len(sh.get("line", "").split()) / 3.5 + 0.2)
+        dur = tims[i]["dur"]
         n = max(2, round(dur * FPS)); build_shot(i, sh, n)
         folder = os.path.join(out, f"s{i:02d}")
         if BLEND:                                                        # keep the scene to open in Blender (to look at or show)
